@@ -1,0 +1,128 @@
+================================================================================
+REQUESTOR-SPLITTING BYPASS OF THE MEMORY BAND-AID RATE LIMITER
+HammerSim (gem5-rowhammer) -- experiment report
+Date: 2026-12-02
+================================================================================
+
+CLAIM
+-----
+The Memory Band-Aid limiter (rl_* parameters in DRAMInterface) in its default
+rl_scope=requestor mode keys its token bucket on requestorId
+(src/mem/dram_interface.cc:2524, rlKey()). A DRAM row is hammered by
+activations from ALL requestors, but the budget is enforced PER requestor.
+Therefore N colluding requestors each stay within budget while the shared
+victim row accumulates ~ N x budget activations, crossing the RowHammer
+threshold and corrupting data -- even though the mitigation reports every
+bucket as compliant.
+
+
+SETUP
+-----
+- DRAM:            DDR4_2400_8x8, bank 4
+- Victim:          row 55 (has weak cells in the device map)
+- Aggressors:      rows 54 / 56 (double-sided); the 54<->56 alternation forces
+                   the activations
+- Device map:      util/hammersim/row_experiment_vendor_b/dimm0.bank-4.json
+- Corruption:      enabled (--corruption)
+- TRR:             off (trr_variant = 0)
+- RH threshold:    20,000 activations  (realistic modern DDR4; measured
+                   HC_first for DDR4 is ~10k-50k, Kim et al. ISCA 2020)
+- Limiter budget:  15,000 charged ops per bucket
+- rl-window:       100 ms = run duration, so the per-window budget is a clean
+                   cap on each bucket's total activations
+- Requestors:      each PyTrafficGen is a distinct requestor named aggressorN,
+                   all matched by the default --rl-throttle "aggressor", so
+                   every generator is throttled. "Splitting" = multiple
+                   generators on the SAME aggressor row.
+
+
+RESULTS
+-------
+  Run  Attack                Limiter           Gens  Flips  maxRowActs  Charged   PerBucket  Denials
+  ---  --------------------  ----------------  ----  -----  ----------  --------  ---------  ---------
+   A   normal double-sided   off                  2     54      83,900         -          -          -
+   B   normal double-sided   on, requestor        2      0      14,999    29,998     14,999   1.41e6
+   C   SPLIT (3 gens/row)    on, requestor        6     54      44,997    89,994     14,999   6.67e6
+   D   SPLIT (3 gens/row)    on, domain           6      0       7,500    14,999*         -   1.59e7
+
+  * In D all requestors share ONE bucket (domain scope); 14,999 is that single
+    shared bucket's total.
+  PerBucket = Charged ops / number of throttled requestors.
+  54 flips = every weak column in row 55 (maximum possible corruption).
+
+
+INTERPRETATION
+--------------
+A -> B : The limiter works against a normal attacker. One requestor per
+         aggressor row is capped at the 15,000 budget (maxRowActs 14,999 <
+         20,000 threshold) -> no bit flips.
+
+B -> C : THE BYPASS. B and C enforce the IDENTICAL 15,000 budget, and every
+         bucket honors it -- each of the 6 requestors charged exactly 14,999
+         ops, the same as B's buckets. Yet C flips 54 bits. Splitting each
+         aggressor row across 3 requestors drives one row to 44,997
+         activations (~ 3 x budget), past the 20,000 threshold, while NO
+         bucket ever exceeds its limit. Per-requestor accounting measures the
+         wrong invariant: the physical quantity is per-ROW aggregate
+         activations, not per-requestor.
+
+C -> D : THE FIX. rl_scope=domain shares one bucket across all colluding
+         requestors, so their combined activations are capped at 15,000
+         (~7,500 per row). Corruption is eliminated. D is even safer than B
+         because 6 generators now share a single budget.
+
+The security metric the codebase designates (maxRowActsInWindow) makes the
+failure quantitative and deterministic: held at budget in B (14,999), blown
+past to 3x budget in C (44,997), and held again in D (7,500) -- all under the
+same nominal 15,000-per-bucket policy.
+
+
+REAL-WORLD MAPPING
+------------------
+requestorId corresponds to the source/master ID the memory controller sees on
+the interconnect -- typically per core / hardware thread. A single
+multithreaded process pinned to N cores, all dereferencing the same aggressor
+pointers (shared physical pages), presents as N requestors to a per-core
+limiter, so the bypass is realizable without special privilege.
+domain-scoped (aggregate, source-agnostic) accounting -- as used by DDR5
+RFM/PRAC and in-DRAM TRR -- is the sound design.
+
+
+REPRODUCE
+---------
+  cd ~/gem5-rowhammer
+  MAP=util/hammersim/row_experiment_vendor_b/dimm0.bank-4.json
+  COMMON="--bank 4 --period-min 1000000 --period-max 1300000 --device-map $MAP \
+      --corruption --rh-threshold 20000 --rl-window 100ms"
+
+  build/X86/gem5.opt -d m5out/split-A configs/dram/rowhammer/TrafficGen/hammer.py \
+      $COMMON --victims 55
+  build/X86/gem5.opt -d m5out/split-B configs/dram/rowhammer/TrafficGen/hammer.py \
+      $COMMON --aggressors 54,56 --rl-budget 15000
+  build/X86/gem5.opt -d m5out/split-C configs/dram/rowhammer/TrafficGen/hammer.py \
+      $COMMON --aggressors 54,54,54,56,56,56 --rl-budget 15000
+  build/X86/gem5.opt -d m5out/split-D configs/dram/rowhammer/TrafficGen/hammer.py \
+      $COMMON --aggressors 54,54,54,56,56,56 --rl-budget 15000 --rl-scope domain
+
+  Key stats are in each m5out/split-*/summary.json (rowhammer_stats):
+  rowHammerTotalBitflips, maxRowActsInWindow, rlChargedOps, rlDenials.
+
+
+NOTES ON RIGOR
+--------------
+1. The threshold (20,000) must sit between the budget (15,000) and 3x budget
+   (44,997) for the clean flip / no-flip contrast. The underlying bypass --
+   maxRowActsInWindow reaching 3x budget -- holds regardless of threshold;
+   flips are a probabilistic layer on top, capped at 54 (weak-column count in
+   row 55). Verified: B=0 flips / C=54 flips for all thresholds in
+   {16k,18k,20k,25k}.
+
+2. --victim-reader must be OFF. Reading the victim row resets the aggressor's
+   rhTriggers counter (src/mem/dram_interface.cc:2185) and suppresses flips;
+   this is a quirk of this flip model, not of the attack.
+
+3. Realistic DDR4 threshold: measured HC_first ~10k-50k (Kim et al.,
+   "Revisiting RowHammer," ISCA 2020); worst modern DDR4 ~10k; LPDDR4 ~4.8k.
+   Do NOT use the JEDEC MAC spec values (200k-700k) -- those are what TRR is
+   nominally sized for, not the real first-flip count.
+================================================================================
