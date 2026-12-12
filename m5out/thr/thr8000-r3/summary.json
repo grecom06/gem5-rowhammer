@@ -1,0 +1,124 @@
+{
+  "command": [
+    "configs/dram/rowhammer/TrafficGen/hammer.py",
+    "--victims",
+    "50",
+    "--pattern",
+    "double",
+    "--period-min",
+    "1000000",
+    "--period-max",
+    "1300000",
+    "--device-map",
+    "util/hammersim/row_experiment_vendor_b/dimm0.bank-4.json",
+    "--rl-budget",
+    "6000",
+    "--rh-threshold",
+    "8000"
+  ],
+  "args": {
+    "dram": "DDR4_2400_8x8",
+    "mem_size": "1GiB",
+    "page_policy": null,
+    "sched_policy": null,
+    "bank": 4,
+    "victims": [
+      50
+    ],
+    "pattern": "double",
+    "sides": 4,
+    "far_offset": 64,
+    "hd_near_scale": 100.0,
+    "aggressors": null,
+    "period_min": 1000000,
+    "period_max": 1300000,
+    "access_bytes": 1024,
+    "block_size": 64,
+    "read_percent": 100,
+    "duration": "100ms",
+    "victim_reader": false,
+    "victim_period": 1000000000,
+    "device_map": "util/hammersim/row_experiment_vendor_b/dimm0.bank-4.json",
+    "rh_threshold": 8000,
+    "trr_variant": null,
+    "trr_threshold": null,
+    "trr_table": null,
+    "companion_table": null,
+    "double_sided_prob": null,
+    "single_sided_prob": null,
+    "half_double_prob": null,
+    "no_synthetic": false,
+    "corruption": false,
+    "ecc": null,
+    "p_matrix": null,
+    "rh_trace": false,
+    "dram_param": [],
+    "print_map": false,
+    "summary": "summary.json",
+    "rl_budget": 6000,
+    "rl_burst": 16,
+    "rl_window": "64ms",
+    "rl_mode": "per_bank",
+    "rl_count": "acts",
+    "rl_scope": "requestor",
+    "rl_throttle": "aggressor",
+    "no_track_row_acts": false
+  },
+  "geometry": {
+    "row_buffer_bytes": 8192,
+    "banks_per_rank": 16,
+    "ranks_per_channel": 1,
+    "rows_per_bank": 8192,
+    "addr_mapping": "RoRaBaCoCh"
+  },
+  "aggressors": [
+    {
+      "row": 49,
+      "period_scale": 1.0,
+      "start": 6455296,
+      "end": 6456320,
+      "period_min": 1000000,
+      "period_max": 1300000
+    },
+    {
+      "row": 51,
+      "period_scale": 1.0,
+      "start": 6717440,
+      "end": 6718464,
+      "period_min": 1000000,
+      "period_max": 1300000
+    }
+  ],
+  "victim_reader_rows": [],
+  "sim_ticks": 100000000000,
+  "exit_cause": "system.aggressor1 has encountered the exit state and will terminate the simulation.\n",
+  "rowhammer_stats": {
+    "rowHammerTotalBitflips": 0.0,
+    "rowHammerSingleSidedBitflips": 0.0,
+    "rowHammerDoubleSidedBitflips": 0.0,
+    "rowHammerHalfDoubleBitflips": 0.0,
+    "rowHammerCorruptedBitCount": 0.0,
+    "rowHammerEccCorrected": 0.0,
+    "rowHammerEccDetected": 0.0,
+    "rowHammerSamplerTriggers": 0.0,
+    "rowHammerInhibitorTriggers": 0.0,
+    "rlDenials": 2325138.0,
+    "rlChargedOps": 18730.0,
+    "rlWakeups": 18470.0,
+    "maxRowActsInWindow": 5999.0
+  },
+  "generator_stats": {
+    "aggressor0": {
+      "numPackets": 86960.0,
+      "bytesRead": 5564992.0,
+      "totalReadLatency": 368218444652.0,
+      "avgReadLatency": 4234683.618184537
+    },
+    "aggressor1": {
+      "numPackets": 86933.0,
+      "bytesRead": 5563200.0,
+      "totalReadLatency": 470357671246.0,
+      "avgReadLatency": 5411074.733920046
+    }
+  }
+}
