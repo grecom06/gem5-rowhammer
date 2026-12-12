@@ -1,0 +1,14 @@
+gem5 Simulator System.  https://www.gem5.org
+gem5 is copyrighted software; use the --copyright option for details.
+
+gem5 version 23.0.1.0
+gem5 compiled Dec  8 2026 11:39:53
+gem5 started Dec 11 2026 19:27:38
+gem5 executing on caen-vnc-mi05.engin.umich.edu, pid 1702187
+command line: ./build/X86/gem5.opt configs/dram/rowhammer/TrafficGen/hammer.py --victims 50 --print-map --device-map util/hammersim/row_experiment_vendor_b/dimm0.bank-4.json
+
+info: Standard input is not a terminal, disabling listeners.
+DRAM DDR4_2400_8x8: row buffer 8192 B, 16 banks, 1 rank(s), 8192 rows/bank, mapping RoRaBaCoCh
+Bank 4, 2 aggressor(s):
+  row     49  addr 0x0000628000-0x0000628400  period 1230000-1600000 ticks
+  row     51  addr 0x0000668000-0x0000668400  period 1230000-1600000 ticks
